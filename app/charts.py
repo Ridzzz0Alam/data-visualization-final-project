@@ -37,6 +37,28 @@ def _filter(df: pd.DataFrame, countries: list[str]) -> pd.DataFrame:
     return df[df["league_country"].isin(countries)] if countries else df
 
 
+def line_segments(df: pd.DataFrame, x: str, y: str, group: str = "team",
+                  steps: bool = False) -> pd.DataFrame:
+    """Many background lines as ONE table of segments (x0, y0) -> (x1, y1), one row per piece.
+
+    Why: drawing one hv.Path per team makes HoloViews build a separate dataset for every
+    line (80 lines took ~5 s); one hv.Segments table is drawn in a single pass (< 0.5 s).
+    steps=True draws step lines: flat until the next value, then a vertical jump.
+    """
+    df = df.sort_values([group, x])
+    nxt = df.groupby(group)[[x, y]].shift(-1)                  # the next point of the same team
+    ok = nxt[x].notna()
+    a, b = df[ok], nxt[ok]
+    if not steps:
+        return pd.DataFrame({"x0": a[x].values, "y0": a[y].values, "x1": b[x].values,
+                             "y1": b[y].values, group: a[group].values})
+    flat = pd.DataFrame({"x0": a[x].values, "y0": a[y].values, "x1": b[x].values,
+                         "y1": a[y].values, group: a[group].values})
+    jump = pd.DataFrame({"x0": b[x].values, "y0": a[y].values, "x1": b[x].values,
+                         "y1": b[y].values, group: a[group].values})
+    return pd.concat([flat, jump], ignore_index=True)
+
+
 # --- Q1 Contenders ------------------------------------------------------------------
 Q1_DIMS = dict(
     kdims=[hv.Dimension("elo", label="Elo rating"), hv.Dimension("points", label="Points")],
@@ -143,9 +165,10 @@ def q2_replay_frame(season, team, matchday):
 
     kd = [hv.Dimension("matchday", label="League matchday"),
           hv.Dimension("position", label="Table position")]
-    paths = hv.Path([{"matchday": g["matchday"].to_numpy(), "position": g["position"].to_numpy(),
-                      "team": t} for t, g in others.groupby("team")], kd, vdims=["team"]).opts(
-        color=GREY, line_width=1.5, alpha=0.55, tools=["hover"])
+    segs = line_segments(others, "matchday", "position")
+    segs.columns = ["matchday", "position", "matchday1", "position1", "team"]
+    paths = hv.Segments(segs, ["matchday", "position", "matchday1", "position1"], ["team"]).opts(
+        color=GREY, line_width=1.5, alpha=0.55, tools=["hover"], hover_tooltips=[("Team", "@team")])
     line = hv.Curve(focus, kd[0], [kd[1], "team", "points"]).opts(color=ACCENT, line_width=5)
     tips = [("Team", "@team"), ("Position", "@position"), ("Points", "@points")]
     dots = hv.Points(heads, kd, ["team", "points"]).opts(
@@ -169,12 +192,6 @@ def q2_replay_frame(season, team, matchday):
         height=440, show_legend=False, **CHART_OPTS)
 
 
-def _steps(x, y):
-    """Step coordinates: a rating stays flat until the next match, then jumps."""
-    x, y = np.asarray(x), np.asarray(y, dtype=float)
-    return np.repeat(x, 2)[1:], np.repeat(y, 2)[:-1]
-
-
 def elo_lines(team):
     """How did today's ratings come about? Every club's Elo after each UCL match, 2021 -> now.
 
@@ -186,11 +203,10 @@ def elo_lines(team):
     # Unique dimension names: Panel links the axes of charts that share a dimension name,
     # and the Q1 scatter on the same tab has an 'elo' axis.
     kd = [hv.Dimension("elo_line_date", label="Date"), hv.Dimension("elo_line", label="Elo rating")]
-    paths = []
-    for t, g in df[df["team"] != team].groupby("team"):
-        x, y = _steps(g["date"], g["elo_after"])
-        paths.append({"elo_line_date": x, "elo_line": y, "team": t})
-    others = hv.Path(paths, kd, vdims=[hv.Dimension("team", label="Team")]).opts(
+    segs = line_segments(df[df["team"] != team], "date", "elo_after", steps=True)
+    segs.columns = ["elo_line_date", "elo_line", "elo_line_date1", "elo_line1", "team"]
+    others = hv.Segments(segs, ["elo_line_date", "elo_line", "elo_line_date1", "elo_line1"],
+                         [hv.Dimension("team", label="Team")]).opts(
         color=GREY, line_width=1, alpha=0.6, tools=["hover"], hover_tooltips=[("Team", "@team")])
 
     focus = df[df["team"].eq(team)].rename(columns={"date": "elo_line_date", "elo_after": "elo_line"})
