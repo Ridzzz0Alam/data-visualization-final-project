@@ -23,25 +23,12 @@ import panel as pn
 
 import charts as c
 import data as d
-from theme import (ACCENT, BUTTON_CSS, CARD_BG, CARD_BORDER, CARD_CSS, GOLD, HTML_CSS, MUTED,
-                   PAGE_CSS, SEARCH_CSS, TABS_CSS, TEXT)
+from theme import (ACCENT, BAR, BUTTON_CSS, CARD_BG, CARD_BORDER, CARD_CSS, DRAW, FONT, GOLD,
+                   HEADER_BG, HTML_CSS, LOSS, MUTED, PAGE_BG, PAGE_CSS, SEARCH_CSS,
+                   SEGMENT_CSS, TABLE_CSS, TABS_CSS, TEXT, WIN)
 from controls import ArrowKeys, PlayButton, SimplePlayer
 
 pn.extension("tabulator", "plotly", sizing_mode="stretch_width", raw_css=[PAGE_CSS])
-
-TABLE_CSS = f"""
-.tabulator {{ background: {CARD_BG}; border: none; font-family: Outfit, sans-serif; font-size: 14px; }}
-/* !important: the 'midnight' Tabulator theme otherwise paints rows and headers grey. */
-.tabulator .tabulator-header, .tabulator .tabulator-header .tabulator-col {{
-    background: #0f1656 !important; color: {MUTED} !important; border-color: {CARD_BORDER} !important; }}
-.tabulator-tableholder, .tabulator-table {{ background: {CARD_BG} !important; }}
-.tabulator-row {{ background: {CARD_BG} !important; color: {TEXT}; border-bottom: 1px solid {CARD_BORDER}; }}
-.tabulator-row .tabulator-cell {{ border-right-color: {CARD_BORDER} !important; }}
-.tabulator-row.tabulator-row-even {{ background: #0c1249 !important; }}
-.tabulator-row.tabulator-selected {{ background: #0e3a4a !important; box-shadow: inset 4px 0 0 {ACCENT}; }}
-.tabulator-row:hover {{ background: #162070 !important; cursor: pointer; }}
-.tabulator .tabulator-footer {{ background: #0f1656; color: {MUTED}; border-color: {CARD_BORDER}; }}
-"""
 
 
 # --- Small layout helpers ---------------------------------------------------------------
@@ -95,14 +82,14 @@ hero = html(
 tiles = html(headline_tiles())
 
 # Current table; clicking a row makes that team the focus team.
-CHIP_COLOURS = {"W": "#34d399", "D": "#94a3b8", "L": "#f87171"}
+CHIP_COLOURS = {"W": WIN, "D": DRAW, "L": LOSS}
 
 
 def form_chips(form: str) -> str:
     """'W,W,D,L' -> coloured squares (inline styles: the table cell has no shared CSS)."""
     return "".join(
-        f'<span style="display:inline-block;width:20px;height:20px;line-height:20px;'
-        f'text-align:center;border-radius:6px;margin-right:3px;font-weight:800;font-size:11px;'
+        f'<span style="display:inline-block;width:18px;height:18px;line-height:18px;'
+        f'text-align:center;border-radius:3px;margin-right:3px;font-weight:700;font-size:10.5px;'
         f'color:#06101f;background:{CHIP_COLOURS[r]}">{r}</span>'
         for r in form.split(",") if r)
 
@@ -119,7 +106,7 @@ standings_table = pn.widgets.Tabulator(
     table_df, show_index=False, disabled=True, selectable=1, theme="midnight",
     formatters={"Form": {"type": "html"},
                 "Title": {"type": "progress", "max": float(table_df["Title"].max()),
-                          "color": ACCENT, "legend": True}},
+                          "color": BAR, "legend": True, "legendColor": TEXT}},
     titles={"Title": "Title %"}, layout="fit_columns", height=560,
     widths={"#": 45, "P": 45, "W": 45, "GD": 55, "Pts": 55, "Elo": 65, "Form": 130},
     stylesheets=[TABLE_CSS],
@@ -152,7 +139,7 @@ def focus_card(team: str) -> pn.pane.HTML:
         stats = f'<div><span>Status</span><b>Not in {d.CURRENT_SEASON}</b></div>'
     stats += (f'<div><span>UCL record since 2021</span><b>{s["won"]}-{s["drawn"]}-{s["lost"]}</b></div>'
               f'<div><span>Best run</span><b>{s["best"]}</b></div>')
-    return html(f'<div class="focus"><div class="label muted">FOCUS TEAM</div><h2>{team}</h2>'
+    return html(f'<div class="focus"><div class="eyebrow">FOCUS TEAM</div><h2>{team}</h2>'
                 f'<div class="country">{s["country"]}</div>{chips}'
                 f'<div class="stats">{stats}</div></div>')
 
@@ -184,7 +171,8 @@ contenders_tab = pn.Column(
 )
 
 # ================================ TAB 3: EARLY FORM (Q2) ===============================
-q2_season_w = pn.widgets.RadioButtonGroup(name="Season", options=d.LEAGUE_SEASONS,
+q2_season_w = pn.widgets.RadioButtonGroup(stylesheets=[SEGMENT_CSS],
+                                          name="Season", options=d.LEAGUE_SEASONS,
                                           value=d.CURRENT_SEASON, button_type="primary",
                                           button_style="outline", width=330)
 # Animation: Play steps through matchdays 1..8 by itself ("replay the season").
@@ -212,7 +200,8 @@ early_tab = pn.Column(
 )
 
 # ================================ TAB 4: COUNTRIES (Q3) ================================
-q3_metric_w = pn.widgets.RadioButtonGroup(options=list(c.Q3_METRICS), value="Points per match",
+q3_metric_w = pn.widgets.RadioButtonGroup(stylesheets=[SEGMENT_CSS],
+                                          options=list(c.Q3_METRICS), value="Points per match",
                                           button_type="primary", button_style="outline",
                                           width=520)
 q3_country_w = pn.widgets.MultiChoice(name="Countries (empty = the 8 biggest)", options=d.COUNTRIES)
@@ -344,7 +333,7 @@ def odds_bar(team_a: str, team_b: str) -> pn.pane.HTML:
         f'<div class="takeaway">If <b>{team_a}</b> played <b style="color:{GOLD}">{team_b}</b> on '
         f'neutral ground, our Elo model gives these odds. {met}</div>'
         f'<div class="oddsbar"><div style="width:{pa:.0%};background:{ACCENT}">{team_a} {pa:.0%}</div>'
-        f'<div style="width:{pdraw:.0%};background:#94a3b8">Draw {pdraw:.0%}</div>'
+        f'<div style="width:{pdraw:.0%};background:{DRAW}">Draw {pdraw:.0%}</div>'
         f'<div style="width:{pb:.0%};background:{GOLD}">{team_b} {pb:.0%}</div></div>')
 
 
@@ -419,6 +408,7 @@ matches_tab = pn.Column(
 # the MD buttons jump straight to one matchday. ONE Plotly pane is updated in place
 # (uirevision keeps the user's rotation).
 sky_md_w = pn.widgets.RadioButtonGroup(
+    stylesheets=[SEGMENT_CSS],
     options={f"MD {m}": m for m in range(1, d.LATEST_MD + 1)}, value=d.LATEST_MD,
     button_type="primary", button_style="outline", width=280)
 skyline_pane = pn.pane.Plotly(c.skyline(team_w.value, d.LATEST_MD),
@@ -532,6 +522,7 @@ STEPS = [
 ]
 
 story_steps_w = pn.widgets.RadioButtonGroup(
+    stylesheets=[SEGMENT_CSS],
     options={f"{i + 1} · {s['title']}": i for i, s in enumerate(STEPS)}, value=0,
     button_type="primary", button_style="outline")
 story_chart = card(STEPS[0]["chart"])
@@ -610,7 +601,7 @@ tabs.param.watch(_story_tab_opened, "active")
 
 def go_to(index: int, label: str) -> pn.widgets.Button:
     """Button that switches to another tab (easy navigation from the overview)."""
-    btn = pn.widgets.Button(name=label, stylesheets=[BUTTON_CSS])
+    btn = pn.widgets.Button(name=label, stylesheets=[BUTTON_CSS, ".bk-btn { text-align: left; }"])
     btn.on_click(lambda e: setattr(tabs, "active", index))
     return btn
 
@@ -618,11 +609,11 @@ def go_to(index: int, label: str) -> pn.widgets.Button:
 tabs[0] = ("Overview", pn.Column(
     hero, tiles,
     pn.Row(
-        card(html('<b style="font-size:16px">League phase table</b> '
+        card(html('<span class="section">League phase table</span> '
                   '<span class="muted">· click a row to focus that team</span>'), standings_table),
         pn.Column(
             card(pn.panel(pn.bind(focus_card, team_w))),
-            card(html('<b>Explore the questions</b>'),
+            card(html('<span class="section">Explore the questions</span>'),
                  go_to(1, "▶ The season as a story →"),
                  go_to(2, "Q1 · Who beats their rating? →"), go_to(3, "Q2 · Does early form matter? →"),
                  go_to(4, "Q3 · Which leagues rule? →"), go_to(5, "Q4 · Who will win? →"),
@@ -649,24 +640,31 @@ def fixtures_strip(team: str) -> pn.pane.HTML:
     cards = ""
     for f in fx.itertuples():
         hl = " focus-team" if team in (f.home_team, f.away_team) else ""
-        row = lambda name, p: (f'<div class="fx-team{" focus" if name == team else ""}">'
-                               f'<span>{name}</span><b>{p:.0%}</b></div>')
-        cards += (f'<div class="fx-card{hl}"><div class="fx-date">{f.date:%a %d %b}</div>'
-                  f'{row(f.home_team, f.p_home)}{row(f.away_team, f.p_away)}'
-                  f'<div class="fx-draw">draw {f.p_draw:.0%}</div></div>')
-    return html(f'<div class="fx"><div class="fx-head"><b>MATCHDAY {md}</b> · next fixtures · '
-                'win chances from our Elo model (home team first)</div>'
+        # Home team first; the favourite's chance is bold, the focus team is cyan.
+        row = lambda name, p, fav: (
+            f'<div class="fx-team{" fav" if fav else ""}{" focus" if name == team else ""}">'
+            f'<span>{name}</span><b>{p:.0%}</b></div>')
+        cards += (f'<div class="fx-card{hl}"><div class="fx-date"><span>{f.date:%a %d %b}</span>'
+                  f'<span>draw {f.p_draw:.0%}</span></div>'
+                  f'{row(f.home_team, f.p_home, f.p_home > f.p_away)}'
+                  f'{row(f.away_team, f.p_away, f.p_away > f.p_home)}</div>')
+    return html(f'<div class="fx"><div class="fx-head"><b>MATCHDAY {md}</b>next fixtures'
+                '<br>Elo win chance</div>'
                 f'<div class="fx-row">{cards}</div></div>')
 
 template = pn.template.FastListTemplate(
     title="UCL 2026/27 · The Real Contenders",
-    header=[pn.Row(pn.pane.HTML('<span style="color:#97a1d6;font:600 13px Outfit,sans-serif;'
-                                'line-height:40px">FOCUS TEAM</span>', width=90),
-                   team_w, width=350, align="center")],
+    header=[pn.Row(pn.pane.HTML(f'<span style="color:{MUTED};font:600 11px {FONT};'
+                                'letter-spacing:.7px;line-height:40px">FOCUS TEAM</span>', width=86),
+                   team_w,
+                   pn.pane.HTML(f'<span style="color:{MUTED};font:500 12.5px {FONT};'
+                                f'line-height:40px;white-space:nowrap">After matchday {d.LATEST_MD} '
+                                'of 8</span>', width=150),
+                   width=500, align="center")],
     main=[pn.panel(pn.bind(fixtures_strip, team_w)), tabs, footer], main_layout=None, theme="dark",
     # The design is dark-only (all colours in theme.py), so hide the template's light/dark
     # switch, and hide its header spinner that flickers on every recalculation.
     theme_toggle=False, busy_indicator=None,
-    accent=ACCENT, header_background="#0d1cb0", background_color="#04072b",
+    accent=ACCENT, header_background=HEADER_BG, background_color=PAGE_BG,
 )
 template.servable()
