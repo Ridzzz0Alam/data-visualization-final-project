@@ -25,7 +25,6 @@ TEXT = "#e7eaf6"
 MUTED = "#8a93b8"
 GRIDLINE = "#19213f"
 ACCENT = "#22d3ee"      # focus team
-ACCENT_DIM = "#0e7490"  # focus team, older matchdays (season build-up)
 GOLD = "#fbbf24"        # second team (head-to-head) / favourite
 GREY = "#3f4878"        # other teams
 LIGHT_GREY = "#9aa6d1"  # other teams, highlighted group (e.g. over-performers)
@@ -163,15 +162,6 @@ HTML_CSS = f"""
 .srow .bar {{ grid-column: 1 / 3; height: 3px; background: {GRIDLINE}; border-radius: 2px; margin-top: 3px; }}
 .srow .bar div {{ height: 3px; background: {REF}; border-radius: 2px; }}
 .scard.focus-team .srow .bar div {{ background: {ACCENT}; }}
-.story .step {{ color: {MUTED}; font-size: 11px; font-weight: 600; letter-spacing: .7px;
-                display: flex; justify-content: space-between; }}
-.story .tag {{ color: {ACCENT}; border: 1px solid {ACCENT}; border-radius: 3px; padding: 1px 6px;
-               font-size: 10.5px; }}
-.story h3 {{ font-size: 21px; font-weight: 700; letter-spacing: -.3px; margin: 10px 0 8px; }}
-.story p {{ font-size: 14px; line-height: 1.55; color: {TEXT}; opacity: .9; }}
-.story .notice {{ background: {RAISED}; border-left: 2px solid {ACCENT}; border-radius: 0 6px 6px 0;
-                  padding: 10px 12px; font-size: 13.5px; color: {TEXT}; }}
-.story .notice b {{ color: {ACCENT}; font-size: 10.5px; letter-spacing: .7px; }}
 .footer {{ color: {MUTED}; font-size: 12px; text-align: center; padding: 12px 8px;
           border-top: 1px solid {CARD_BORDER}; margin-top: 8px; }}
 .footer a {{ color: {TEXT}; text-decoration: underline; text-decoration-color: {CARD_BORDER}; }}
@@ -242,6 +232,12 @@ TABLE_CSS = f"""
 .tabulator-row.tabulator-selected {{ background: #0c2a3a !important; box-shadow: inset 3px 0 0 {ACCENT}; }}
 .tabulator-row:hover {{ background: {RAISED} !important; cursor: pointer; }}
 .tabulator .tabulator-footer {{ background: {CARD_BG}; color: {MUTED}; border-color: {CARD_BORDER}; }}
+/* Search boxes under the column headers (header filters) */
+.tabulator .tabulator-header-filter input {{ background: {RAISED} !important; color: {TEXT} !important;
+    border: 1px solid {CARD_BORDER} !important; border-radius: 4px; padding: 4px 6px !important;
+    font-family: {FONT}; font-size: 12.5px; text-transform: none; letter-spacing: 0; }}
+.tabulator .tabulator-header-filter input:focus {{ border-color: {ACCENT} !important; outline: none; }}
+.tabulator .tabulator-header-filter input::placeholder {{ color: {MUTED}; }}
 """
 
 # Segmented controls (RadioButtonGroup): one quiet strip; the chosen option is a raised

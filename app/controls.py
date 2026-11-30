@@ -1,4 +1,4 @@
-"""Small reusable controls for the animations and the story tab.
+"""Small reusable controls for the animation (the league-phase replay on the Early form tab).
 
 Panel's built-in Player has nine buttons (slower, first, previous, reverse, pause, play,
 next, last, faster), which users found confusing. These replace it with ONE Play/Pause
@@ -11,8 +11,6 @@ from __future__ import annotations
 from typing import Callable, Sequence
 
 import panel as pn
-import param
-from panel.custom import JSComponent
 
 from theme import BUTTON_CSS
 
@@ -85,36 +83,5 @@ class SimplePlayer:
         i = self.values.index(self.slider.value)
         return 0 if i >= len(self.values) - 1 else i + 1
 
-    def restart(self) -> None:
-        """Play from the very first frame (used when a story step opens)."""
-        self.slider.value = self.values[0]
-        self.play_button.play()
-
     def stop(self) -> None:
         self.play_button.stop()
-
-
-class ArrowKeys(JSComponent):
-    """Invisible component: reports ← / → key presses to Python as `key`.
-
-    Only active while it is on screen (the story tab), and ignores keys typed into
-    inputs, sliders and dropdowns so they keep working normally.
-    """
-
-    key = param.String(default="")
-
-    _esm = """
-    export function render({ model }) {
-      const onKey = (e) => {
-        const target = e.composedPath()[0];
-        const tag = (target && target.tagName) || "";
-        if (["INPUT", "SELECT", "TEXTAREA"].includes(tag)) return;
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          model.key = e.key + ":" + Date.now();   // timestamp: same key twice still changes
-        }
-      };
-      document.addEventListener("keydown", onKey);
-      model.on("remove", () => document.removeEventListener("keydown", onKey));
-      return document.createElement("span");
-    }
-    """

@@ -12,7 +12,7 @@ import pandas as pd
 import panel as pn
 
 import data as d
-from theme import (ACCENT, ACCENT_DIM, CHART_OPTS, GOLD, GREY, HEAT_CMAP, LIGHT_GREY, MUTED,
+from theme import (ACCENT, CHART_OPTS, GOLD, GREY, HEAT_CMAP, LIGHT_GREY, MUTED,
                    PAGE_BG, REF)
 from theme import CARD_BG as CARD_BG_HEX
 
@@ -323,70 +323,6 @@ def q4_dependence(team, on_select):
         xlabel=f"Team goals (matchdays 1–{d.LATEST_MD})",
         ylabel="Share of team goals by its top scorer (%)",
         height=420, padding=0.08, **CHART_OPTS)
-
-
-SEASON_BUILD_N = 12                               # top 12 of the current table
-
-
-def season_build(team, matchday):
-    """Who's on top? Points of today's top 12, built up matchday by matchday (2D).
-
-    One row per club, one bar segment per matchday: segment length = points won that day
-    (3 = win, 1 = draw, a loss adds nothing). The segments of `matchday` itself are bright,
-    earlier ones dim, so Play shows the table being built. Rows stay in today's order, so the
-    chart doesn't jump between frames; the labels give each club's points and position then.
-    """
-    tbl = d.CURRENT_TABLES
-    order = d.standings.head(SEASON_BUILD_N)["team"].tolist()
-    if team in set(d.standings["team"]) and team not in order:
-        order[-1] = team                                       # always show the focus team
-    md = min(matchday, d.LATEST_MD)
-    cum = tbl.pivot_table(index="team", columns="matchday", values="points").loc[order]
-    pos = tbl.pivot_table(index="team", columns="matchday", values="position").loc[order]
-    result = {3: "win", 1: "draw", 0: "loss"}
-
-    segs = []
-    for row, t in enumerate(order, start=1):
-        for m in range(1, md + 1):
-            before = 0 if m == 1 else cum.loc[t, m - 1]
-            won = int(cum.loc[t, m] - before)
-            if won == 0:
-                continue                                       # a loss adds no segment
-            new = m == md
-            colour = (ACCENT if new else ACCENT_DIM) if t == team else (LIGHT_GREY if new else GREY)
-            # 0.15 gap at the end of each segment, so the separate matchdays stay visible
-            segs.append(dict(team=t, md=f"MD {m}", result=result[won], x0=before, x1=before + won - 0.15,
-                             row=row, colour=colour, total=int(cum.loc[t, m])))
-    segs = pd.DataFrame(segs, columns=["team", "md", "result", "x0", "x1", "row", "colour", "total"])
-
-    ends = pd.DataFrame({"row": range(1, len(order) + 1), "team": order,
-                         "x": [cum.loc[t, md] + 0.3 for t in order],
-                         "text": [f"{int(cum.loc[t, md])} pts · {int(pos.loc[t, md])}." for t in order]})
-    ends["colour"] = np.where(ends["team"].eq(team), ACCENT, MUTED)
-
-    # Unique dimension names (sb_*): see elo_lines.
-    bars = hv.Segments(segs.rename(columns={"x0": "sb_x0", "x1": "sb_x1", "row": "sb_row"}).assign(
-        sb_row1=lambda x: x["sb_row"]), ["sb_x0", "sb_row", "sb_x1", "sb_row1"],
-        [hv.Dimension("team", label="Team"), hv.Dimension("md", label="Matchday"),
-         hv.Dimension("result", label="Result"), hv.Dimension("total", label="Points after"),
-         "colour"]).opts(color="colour", line_width=20, tools=["hover"],
-                         hover_tooltips=[("Team", "@team"), ("Matchday", "@md"),
-                                         ("Result", "@result"), ("Points after", "@total")])
-    labels = hv.Labels(ends.rename(columns={"x": "sb_x0", "row": "sb_row"}), ["sb_x0", "sb_row"],
-                       ["text", "colour"]).opts(text_color="colour", text_font_size="10pt",
-                                                text_align="left")
-    stamp = hv.Text(3 * d.LATEST_MD + 4.5, len(order) + 0.4, f"After matchday {md}",
-                    halign="right", valign="bottom", kdims=["sb_x0", "sb_row"]).opts(
-        color=REF, text_font_size="16pt", text_alpha=0.6)
-    no_zoom = dict(default_tools=[], active_tools=[])      # see the comment below
-    return (bars.opts(**no_zoom) * labels.opts(**no_zoom) * stamp.opts(**no_zoom)).opts(
-        title=f"Who's on top? Points of today's top {len(order)}, built up matchday by matchday",
-        xlabel="Points (each segment = one matchday: 3 = win, 1 = draw)", ylabel="",
-        invert_yaxis=True, yticks=list(enumerate(order, start=1)),
-        xlim=(0, 3 * d.LATEST_MD + 4.6), ylim=(0.4, len(order) + 0.6),
-        # No zoom/pan: a fixed 12-row table gains nothing from it, and scrolling the page over
-        # the chart would otherwise zoom it by accident. Hover still works.
-        default_tools=[], active_tools=[], height=470, show_legend=False, **CHART_OPTS)
 
 
 # --- Head-to-head ------------------------------------------------------------------------

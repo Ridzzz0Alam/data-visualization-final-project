@@ -26,7 +26,7 @@ import data as d
 from theme import (ACCENT, BAR, BUTTON_CSS, CARD_BG, CARD_BORDER, CARD_CSS, DRAW, FONT, GOLD,
                    HEADER_BG, HTML_CSS, LOSS, MUTED, PAGE_BG, PAGE_CSS, SEARCH_CSS,
                    SEGMENT_CSS, TABLE_CSS, TABS_CSS, TEXT, WIN)
-from controls import ArrowKeys, PlayButton, SimplePlayer
+from controls import SimplePlayer
 
 pn.extension("tabulator", sizing_mode="stretch_width", raw_css=[PAGE_CSS])
 
@@ -110,6 +110,9 @@ standings_table = pn.widgets.Tabulator(
     titles={"Title": "Title %"}, layout="fit_columns", height=560,
     widths={"#": 45, "P": 45, "W": 45, "GD": 55, "Pts": 55, "Elo": 65, "Form": 130},
     stylesheets=[TABLE_CSS],
+    # Search: type part of a club name, or pick a country (same filters as the Matches tab).
+    header_filters={"Team": {"type": "input", "func": "like", "placeholder": "search"},
+                    "Country": {"type": "list", "valuesLookup": True, "clearable": True}},
 )
 standings_table.on_click(lambda e: set_team(table_df.iloc[e.row]["Team"]))
 
@@ -378,175 +381,9 @@ matches_tab = pn.Column(
               'no free source has player data for past seasons</span>'), scorers_tabulator),
 )
 
-# ================================ TAB: STORY (guided steps) ============================
-# The season told in 6 steps (Back / Next, the step buttons, or the ← → keys). Each step
-# shows one chart for the SAME focus team (the story never changes it), and animations
-# only run when the user presses Play.
-
-# --- Step 1: season build-up (2D). "Build the season" adds one matchday per frame; the MD
-# buttons jump straight to one matchday. A DynamicMap updates the chart in place.
-sky_md_w = pn.widgets.RadioButtonGroup(
-    stylesheets=[SEGMENT_CSS],
-    options={f"MD {m}": m for m in range(1, d.LATEST_MD + 1)}, value=d.LATEST_MD,
-    button_type="primary", button_style="outline", width=60 * d.LATEST_MD)
-season_build = hv.DynamicMap(pn.bind(c.season_build, team_w, sky_md_w))
-_sky_animating = False      # True while the animation moves the MD buttons itself
-
-
-def _sky_frame(matchday) -> None:
-    global _sky_animating
-    _sky_animating = True
-    sky_md_w.value = matchday
-    _sky_animating = False
-
-
-sky_play = PlayButton(range(1, d.LATEST_MD + 1), _sky_frame, interval=800,
-                      label="▶  Build the season")
-
-
-def _sky_md_clicked(event) -> None:
-    if not _sky_animating:                  # a user click stops the animation
-        sky_play.stop()
-
-
-sky_md_w.param.watch(_sky_md_clicked, "value")
-
-# --- Step 4 needs its own player (one widget can only be shown in one place).
-story_replay_player = SimplePlayer("Matchday", range(1, 9), [f"MD {m}" for m in range(1, 9)],
-                                   interval=900, width=300)
-STORY_REPLAY_SEASON = _w["season"]          # the season with the comeback champion (Q2)
-
-# --- Facts for the step texts (all computed from the data) ---------------------------
-_perfect = d.standings.loc[d.standings["points"].eq(3 * d.LATEST_MD), "team"].tolist()
-_elo_leaders = d.ELO_WIDE.idxmax(axis=1)                 # #1 club after every match date
-_elo_top = d.ELO_NOW.idxmax()
-
-
-def _and(names: list[str]) -> str:
-    return " and ".join(names) if names else "Nobody"
-
-
-# Each step: tag, title, text, notice, chart, and the tab with the full interactive version ("Explore this chart").
-STEPS = [
-    dict(tag="THE TABLE", title="Who's on top?",
-         text="<p>Every club in today's top 12 has one bar, built from one segment per "
-              "matchday: <b>3 points = a win, 1 = a draw</b>, a loss adds nothing. Press "
-              "<b>Build the season</b> to watch the table grow.</p>"
-              "<p>The bright segments are the points won <b>on that matchday</b>.</p>",
-         notice=f"{_and(_perfect)} {'have' if len(_perfect) > 1 else 'has'} won all "
-                f"{d.LATEST_MD} matches: {d.LATEST_MD} full 3-point segments, {3 * d.LATEST_MD} points. "
-                "Hover a segment for the result.",
-         explore=0,
-         chart=pn.Column(pn.Row(sky_play.button, sky_md_w), pn.pane.HoloViews(season_build))),
-    dict(tag="STRENGTH", title="Who beats their rating?",
-         text="<p>Each dot is a team: its <b>Elo rating</b> (strength built up over five "
-              "seasons) against its <b>points this season</b>. The dashed line is what the rating "
-              "predicts.</p><p>Above the line = more points than its strength suggests.</p>",
-         notice=f"<b>{d.Q1_OVER['team']}</b> have {d.Q1_OVER['vs_expected']:+.1f} points more than "
-                f"predicted, <b>{d.Q1_UNDER['team']}</b> {d.Q1_UNDER['vs_expected']:+.1f}. After "
-                f"only {d.LATEST_MD} matches, part of that is luck.",
-         explore=2,
-         chart=pn.panel(pn.bind(c.q1_scatter, team_w, [], (1, d.LATEST_MD), set_team))),
-    dict(tag="HISTORY", title="How did they get strong?",
-         text="<p>Every match moves the ratings: beating a stronger team earns more than "
-              "beating a weaker one. Each grey line is one club since September 2021; the "
-              "focus team is cyan.</p><p>Scroll to zoom in on a season.</p>",
-         notice=f"{_elo_leaders.nunique()} different clubs have been rated #1 since 2021. "
-                f"Today it is <b>{_elo_top}</b> ({d.ELO_NOW.max():.0f}).",
-         explore=2,
-         chart=pn.panel(pn.bind(c.elo_lines, team_w))),
-    dict(tag="EARLY FORM", title="Does early form matter?",
-         text=f"<p>In the 36-team format, <b>{_r.loc['1–8', 'reached_r16']:.0%}</b> of the top 8 "
-              f"after matchday 4 reached the Round of 16, but only "
-              f"<b>{_r.loc['25–36', 'reached_r16']:.0%}</b> of places 25–36.</p>"
-              f"<p>This is the {STORY_REPLAY_SEASON} league phase, matchday by matchday (press <b>Play</b>).</p>",
-         notice=f"<b>{_w['team']}</b> were {int(_w['position_md4'])}th after matchday 4 in "
-                f"{_w['season']}, and went on to win the title. Early form helps, it doesn't decide.",
-         explore=3,
-         chart=pn.Column(story_replay_player.view, pn.pane.HoloViews(hv.DynamicMap(
-             pn.bind(c.q2_replay_frame, STORY_REPLAY_SEASON, team_w, story_replay_player.slider))))),
-    dict(tag="LEAGUES", title="Which leagues rule?",
-         text="<p>Points per match won by each country's clubs, season by season (2021-22 → "
-              "today). Brighter = stronger.</p>",
-         notice=f"<b>{_ct['ppm'].idxmax()}</b> clubs earn the most points per match "
-                f"({_ct['ppm'].max():.2f}), but <b>{_ct['qf'].idxmax()}</b> sent the most "
-                f"quarter-finalists ({int(_ct['qf'].max())}) and won {int(_ct['titles'].max())} titles.",
-         explore=4,
-         chart=pn.panel(pn.bind(c.q3_heatmap, "Points per match", team_w, []))),
-    dict(tag="THE ODDS", title="Who will win?",
-         text="<p>10,000 simulated seasons, using today's table and Elo ratings: the share "
-              "of seasons each club ends up as <b>champion</b>.</p>"
-              "<p>The model combines strength (Elo) with the points already won.</p>",
-         notice="The model sees a four-way race: " + ", ".join(
-             f"<b>{r.team}</b> {r.p_win:.0%}" for r in _top4.itertuples()) +
-                ". It shows what the ratings imply, not a prediction.",
-         explore=5,
-         chart=pn.panel(pn.bind(c.q4_bars, "Win the title", team_w))),
-]
-
-story_steps_w = pn.widgets.RadioButtonGroup(
-    stylesheets=[SEGMENT_CSS],
-    options={f"{i + 1} · {s['title']}": i for i, s in enumerate(STEPS)}, value=0,
-    button_type="primary", button_style="outline")
-story_chart = card(STEPS[0]["chart"])
-story_text = html("")
-back_btn = pn.widgets.Button(name="← Back", width=100, stylesheets=[BUTTON_CSS])
-next_btn = pn.widgets.Button(name="", stylesheets=[BUTTON_CSS])
-explore_btn = pn.widgets.Button(name="Explore this chart ↗", width=190, stylesheets=[BUTTON_CSS])
-arrow_keys = ArrowKeys(width=0, height=0)
-_story_animations = [sky_play, story_replay_player]
-
-
-def _render_step(i: int) -> str:
-    s = STEPS[i]
-    return (f'<div class="story"><div class="step">STEP {i + 1} / {len(STEPS)} '
-            f'<span class="tag">{s["tag"]}</span></div><h3>{s["title"]}</h3>{s["text"]}'
-            f'<div class="notice"><b>NOTICE</b><br>{s["notice"]}</div></div>')
-
-
-def show_step(i: int) -> None:
-    """Switch the story to step i: text, chart and buttons. The focus team stays as the
-    user chose it, and nothing plays until the user presses Play."""
-    for a in _story_animations:
-        a.stop()
-    s = STEPS[i]
-    story_text.object = _render_step(i)
-    story_chart.objects = [s["chart"]]
-    back_btn.disabled = i == 0
-    next_btn.name = (f"Next: {STEPS[i + 1]['title']} →" if i < len(STEPS) - 1
-                     else "↺ Start again")
-    if story_steps_w.value != i:
-        story_steps_w.value = i              # keeps the step buttons in sync
-
-
-def _go(delta: int) -> None:
-    show_step((story_steps_w.value + delta) % len(STEPS))
-
-
-def _step_clicked(event) -> None:
-    if event.new != event.old:
-        show_step(event.new)
-
-
-story_steps_w.param.watch(_step_clicked, "value")
-back_btn.on_click(lambda e: _go(-1))
-next_btn.on_click(lambda e: _go(+1))
-explore_btn.on_click(lambda e: setattr(tabs, "active", STEPS[story_steps_w.value]["explore"]))
-arrow_keys.param.watch(lambda e: _go(+1 if e.new.startswith("ArrowRight") else -1), "key")
-show_step(0)
-
-story_tab = pn.Column(
-    pn.Row(story_steps_w, explore_btn, arrow_keys),
-    pn.Row(story_chart,
-           card(story_text, pn.Row(back_btn, next_btn),
-                html('<p class="muted" style="margin:4px 0 0">Tip: use the ← → keys.</p>'),
-                width=380)),
-)
-
 # ================================ ASSEMBLE ==============================================
 tabs = pn.Tabs(
     ("Overview", pn.Column()),           # filled below: its buttons need `tabs` to exist
-    ("Story", story_tab),
     ("Contenders", contenders_tab), ("Early form", early_tab), ("Countries", countries_tab),
     ("Title odds", odds_tab), ("Head-to-head", h2h_tab), ("Matches", matches_tab),
     dynamic=True,                         # only the visible tab is rendered -> fast
@@ -554,13 +391,6 @@ tabs = pn.Tabs(
 )
 
 
-def _story_tab_opened(event) -> None:
-    if event.new != 1:                       # leaving the Story tab: stop its animations
-        for a in _story_animations:
-            a.stop()
-
-
-tabs.param.watch(_story_tab_opened, "active")
 
 def go_to(index: int, label: str) -> pn.widgets.Button:
     """Button that switches to another tab (easy navigation from the overview)."""
@@ -577,10 +407,9 @@ tabs[0] = ("Overview", pn.Column(
         pn.Column(
             card(pn.panel(pn.bind(focus_card, team_w))),
             card(html('<span class="section">Explore the questions</span>'),
-                 go_to(1, "▶ The season as a story →"),
-                 go_to(2, "Q1 · Who beats their rating? →"), go_to(3, "Q2 · Does early form matter? →"),
-                 go_to(4, "Q3 · Which leagues rule? →"), go_to(5, "Q4 · Who will win? →"),
-                 go_to(6, "Head-to-head →")),
+                 go_to(1, "Q1 · Who beats their rating? →"), go_to(2, "Q2 · Does early form matter? →"),
+                 go_to(3, "Q3 · Which leagues rule? →"), go_to(4, "Q4 · Who will win? →"),
+                 go_to(5, "Head-to-head →")),
             width=380),
     ),
 ))

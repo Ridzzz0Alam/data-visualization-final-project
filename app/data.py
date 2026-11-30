@@ -135,14 +135,6 @@ def match_odds(team_a: str, team_b: str) -> tuple[float, float, float]:
     return p_a, 1 - p_a - p_b, p_b
 
 
-# --- Elo by date ------------------------------------------------------------------------
-# Wide table (date x team) of each club's rating after every UCL match date; ffill carries
-# a rating forward between its matches (NaN before a club's first UCL match). Used for the
-# story fact "how many different clubs have been rated #1".
-ELO_WIDE = (elo_history.sort_values("date").groupby(["date", "team"])["elo_after"].last()
-            .unstack().ffill())
-
-
 # --- Scorers: how much does each team rely on one player? -----------------------------
 # One row per 2026-27 team. The API list is the top 100 scorers, so a team whose best
 # scorer is not in it has no row in `scorers` -> its share stays NaN (shown as "–").
