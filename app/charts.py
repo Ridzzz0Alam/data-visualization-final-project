@@ -304,7 +304,7 @@ def q4_dependence(team, on_select):
     Dot size = title chance, so fragile contenders (big dot, high share) stand out."""
     df = d.dependence.dropna(subset=["top_share"]).reset_index(drop=True)
     df["dot"] = 8 + df["title_pct"] * 1.6           # px; 0% -> 8px, 16% -> ~34px
-    dims = dict(kdims=[hv.Dimension("goals_for", label="Team goals (MD 1–4)"),
+    dims = dict(kdims=[hv.Dimension("goals_for", label=f"Team goals (MD 1–{d.LATEST_MD})"),
                        hv.Dimension("top_share", label="Share by top scorer (%)")],
                 vdims=[hv.Dimension("team", label="Team"),
                        hv.Dimension("top_scorer", label="Top scorer"),
