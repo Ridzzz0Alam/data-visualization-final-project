@@ -13,10 +13,8 @@ import panel as pn
 
 import data as d
 from theme import (ACCENT, ACCENT_DIM, CHART_OPTS, GOLD, GREY, HEAT_CMAP, LIGHT_GREY, MUTED,
-                   PAGE_BG, PLOTLY_AXIS, PLOTLY_FONT, REF)
-from theme import TEXT as TEXT_LIGHT
+                   PAGE_BG, REF)
 from theme import CARD_BG as CARD_BG_HEX
-import plotly.graph_objects as go
 
 
 def message(text: str) -> pn.pane.Markdown:
@@ -71,7 +69,9 @@ def q1_scatter(team, countries, matchdays, on_select):
     return (line * grey * accent * labels).opts(
         title=f"Who beats their Elo? Points vs Elo rating ({md})",
         xlabel="Elo rating (rating points)", ylabel=f"Points won ({md})",
-        height=460, show_legend=True, legend_position="top_left", padding=0.06, **CHART_OPTS)
+        # Extra room at the top (0.12) so the label of the leading team is not cut off.
+        height=460, show_legend=True, legend_position="top_left", padding=(0.06, (0.06, 0.12)),
+        **CHART_OPTS)
 
 
 def q1_lollipop(team, countries, matchdays):
@@ -169,44 +169,44 @@ def q2_replay_frame(season, team, matchday):
         height=440, show_legend=False, **CHART_OPTS)
 
 
-ELO_RACE_N = 12
+def _steps(x, y):
+    """Step coordinates: a rating stays flat until the next match, then jumps."""
+    x, y = np.asarray(x), np.asarray(y, dtype=float)
+    return np.repeat(x, 2)[1:], np.repeat(y, 2)[:-1]
 
 
-def elo_race_frame(frame, team):
-    """One frame of the Elo race: the 12 highest-rated clubs after match date `frame`.
+def elo_lines(team):
+    """How did today's ratings come about? Every club's Elo after each UCL match, 2021 -> now.
 
-    Bars are Segments on a numeric y-axis (rank 1..12) with the team name drawn as a label,
-    so the axis never changes between frames and the animation stays smooth.
+    One static chart instead of an animated 'bar-chart race': the whole history is visible at
+    once, so trends can be compared directly, and it can be zoomed and hovered. All 80 clubs
+    are thin grey lines (context); the focus team is the one cyan line.
     """
-    row = d.ELO_WIDE.iloc[frame].dropna().sort_values(ascending=False)
-    top = row.head(ELO_RACE_N).rename("elo").rename_axis("team").reset_index()
-    top["rank"] = np.arange(1, len(top) + 1)
-    top = top.reindex(range(ELO_RACE_N))                    # early frames: <12 clubs -> pad
-    top["rank"] = np.arange(1, ELO_RACE_N + 1)
-    top["team"] = top["team"].fillna("")
-    top["elo"] = top["elo"].fillna(1400.0)
-    top["base"] = 1400.0
-    top["colour"] = np.where(top["team"].eq(team), ACCENT, GREY)
-    top["text"] = top["team"] + "  " + top["elo"].round(0).astype(int).astype(str)
-    top.loc[top["team"].eq(""), "text"] = ""
+    df = d.elo_history.sort_values("date")
+    # Unique dimension names: Panel links the axes of charts that share a dimension name,
+    # and the Q1 scatter on the same tab has an 'elo' axis.
+    kd = [hv.Dimension("elo_line_date", label="Date"), hv.Dimension("elo_line", label="Elo rating")]
+    paths = []
+    for t, g in df[df["team"] != team].groupby("team"):
+        x, y = _steps(g["date"], g["elo_after"])
+        paths.append({"elo_line_date": x, "elo_line": y, "team": t})
+    others = hv.Path(paths, kd, vdims=[hv.Dimension("team", label="Team")]).opts(
+        color=GREY, line_width=1, alpha=0.6, tools=["hover"], hover_tooltips=[("Team", "@team")])
 
-    # Unique dimension names ('race_*'): the Q1 scatter on the same tab also has an 'elo'
-    # axis, and Panel would link the two charts' axes (same lesson as the 'y' dims).
-    top = top.rename(columns={"base": "race_base", "elo": "race_elo", "rank": "race_rank"})
-    kd = [hv.Dimension("race_elo", label="Elo rating"), hv.Dimension("race_rank", label="Rank")]
-    bars = hv.Segments(top, ["race_base", "race_rank", "race_elo", "race_rank"],
-                       ["team", "colour"]).opts(color="colour", line_width=18)
-    names = hv.Labels(top, kd, "text").opts(
-        text_color=TEXT_LIGHT, text_font_size="10pt", text_align="left", xoffset=4)
-    rank_now = int((row > row.get(team, -np.inf)).sum()) + 1 if team in row else None
-    note = f"{team}: #{rank_now}" if rank_now else f"{team}: not yet in the UCL"
-    stamp = hv.Text(1745, 12.4, f"{d.ELO_FRAME_LABEL[frame]}\n{note}",
-                    halign="right", valign="bottom", kdims=kd).opts(
-        color=REF, text_font_size="12pt")             # named kdims: see q2_replay_frame
-    return (bars * names * stamp).opts(
-        title="Elo race: the 12 strongest clubs after every UCL match date, 2021 → today",
-        xlabel="Elo rating", ylabel="Rank", invert_yaxis=True, xlim=(1400, 1750),
-        ylim=(0.3, 12.8), yticks=list(range(1, ELO_RACE_N + 1)), height=470, **CHART_OPTS)
+    focus = df[df["team"].eq(team)].rename(columns={"date": "elo_line_date", "elo_after": "elo_line"})
+    tips = [("Team", "@team"), ("Date", "@elo_line_date{%d %b %Y}"), ("Elo", "@elo_line{0}"),
+            ("Opponent", "@opponent")]
+    line = hv.Curve(focus, kd[0], [kd[1], "team", "opponent"]).opts(
+        color=ACCENT, line_width=3, interpolation="steps-post")
+    dots = hv.Scatter(focus, kd[0], [kd[1], "team", "opponent"]).opts(
+        color=ACCENT, size=5, tools=["hover"], hover_tooltips=tips,
+        hover_formatters={"@elo_line_date": "datetime"})
+    start = hv.HLine(1500).opts(color=REF, line_dash="dotted", line_width=1)
+    title = ("How did today's ratings come about? Elo after every UCL match, 2021-22 → today "
+             f"({team} in cyan)")
+    return (others * start * line * dots).opts(
+        title=title, xlabel="Date", ylabel="Elo rating (1500 = starting rating)",
+        height=440, show_legend=False, **CHART_OPTS)
 
 
 # --- Q3 Countries ----------------------------------------------------------------------
@@ -325,146 +325,68 @@ def q4_dependence(team, on_select):
         height=420, padding=0.08, **CHART_OPTS)
 
 
-def q4_3d(team):
-    """3D view (Plotly): Elo rating x points so far x title chance, one dot per team.
-
-    Why 3D here: the title chance depends on BOTH strength (Elo) and results so far (points),
-    so the third axis is the outcome of the other two. Drag to rotate; the vertical stems
-    show each dot's height, which is hard to judge in 3D otherwise.
-    """
-    df = d.standings.merge(d.simulation[["team", "p_win"]], on="team")
-    df["title_pct"] = (df["p_win"] * 100).round(1)
-    df["elo"] = df["elo"].round(0)
-    labelled = {team}          # the top 4 sit close together: their labels overlapped; hover names all
-
-    def stems(sub):  # one line per team from z=0 up to the dot; None breaks the line
-        xs, ys, zs = [], [], []
-        for r in sub.itertuples():
-            xs += [r.elo, r.elo, None]; ys += [r.points, r.points, None]; zs += [0, r.title_pct, None]
-        return xs, ys, zs
-
-    traces = []
-    for sub, colour, size in [(df[df["team"] != team], GREY, 6), (df[df["team"] == team], ACCENT, 11)]:
-        xs, ys, zs = stems(sub)
-        traces.append(go.Scatter3d(x=xs, y=ys, z=zs, mode="lines", hoverinfo="skip",
-                                   line=dict(color=colour, width=3 if colour == ACCENT else 2),
-                                   showlegend=False))
-        traces.append(go.Scatter3d(
-            x=sub["elo"], y=sub["points"], z=sub["title_pct"], customdata=sub["team"],
-            mode="markers+text", text=[t if t in labelled else "" for t in sub["team"]],
-            textposition="top center", textfont=dict(color=colour if colour == ACCENT else TEXT_LIGHT,
-                                                     size=12),
-            marker=dict(size=size, color=colour, line=dict(color=CARD_BG_HEX, width=1)),
-            hovertemplate="<b>%{customdata}</b><br>Elo %{x:.0f} · %{y} pts<br>"
-                          "Title chance %{z:.1f}%<extra></extra>", showlegend=False))
-
-    axis = PLOTLY_AXIS
-    fig = go.Figure(traces)
-    fig.update_layout(
-        title=dict(text="Strength × results × odds: Elo rating, points and title chance in 3D "
-                        "(drag to rotate, click a dot to focus)", font=dict(size=14, color=TEXT_LIGHT)),
-        paper_bgcolor=CARD_BG_HEX, font=PLOTLY_FONT,
-        margin=dict(l=0, r=0, t=40, b=0), height=560,
-        uirevision="keep",                     # keep the user's rotation when the focus team changes
-        scene=dict(xaxis=dict(title="Elo rating", **axis), yaxis=dict(title="Points (MD 1–4)", **axis),
-                   zaxis=dict(title="Title chance (%)", **axis),
-                   aspectmode="manual", aspectratio=dict(x=1.6, y=1.1, z=0.75),
-                   camera=dict(eye=dict(x=1.45, y=-1.7, z=0.55), center=dict(x=0, y=0, z=-0.2))),
-        autosize=True,
-    )
-    return fig
+SEASON_BUILD_N = 12                               # top 12 of the current table
 
 
-SKYLINE_N = 12                                   # top 12 of the current table
-# Colour of each block kind (index = kind): other team old/new, focus team old/new.
-_SKY_COLOURS = [GREY, LIGHT_GREY, ACCENT_DIM, ACCENT]
-# One unit cube: 8 corners and 12 triangles (2 per face). Every block is this cube,
-# scaled and moved, which numpy does for all blocks at once.
-_CUBE_V = np.array([(x, y, z) for z in (0, 1) for y in (0, 1) for x in (0, 1)], dtype=float)
-_CUBE_T = np.array([(0, 1, 3), (0, 3, 2), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4),
-                    (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 3, 7), (1, 7, 5)])
-BLOCK_W, BLOCK_D, BLOCK_H = 0.62, 0.58, 0.82     # < 1, so the gaps show the separate blocks
+def season_build(team, matchday):
+    """Who's on top? Points of today's top 12, built up matchday by matchday (2D).
 
-
-def skyline_frames() -> list[tuple[int, int]]:
-    """Animation frames (matchday, layer): each matchday row appears at its old height
-    (layer 0), then the points won that day stack on one block at a time (layers 1-3)."""
-    return [(m, layer) for m in range(1, d.LATEST_MD + 1) for layer in range(4)]
-
-
-def skyline(team, matchday, layer=3):
-    """3D 'season skyline': one tower per club (top 12 now), one row per matchday.
-
-    Each block = 1 point, tower height = points after that matchday (cumulative), and the
-    blocks won ON that matchday are brighter (3 new = a win, 1 = a draw, 0 = a loss).
-    `layer` limits the newest row to its old height + `layer` new blocks (animation).
-    Built with numpy and numeric colours so each animation frame stays small.
+    One row per club, one bar segment per matchday: segment length = points won that day
+    (3 = win, 1 = draw, a loss adds nothing). The segments of `matchday` itself are bright,
+    earlier ones dim, so Play shows the table being built. Rows stay in today's order, so the
+    chart doesn't jump between frames; the labels give each club's points and position then.
     """
     tbl = d.CURRENT_TABLES
-    order = d.standings.head(SKYLINE_N)["team"].tolist()       # x position = current rank
+    order = d.standings.head(SEASON_BUILD_N)["team"].tolist()
     if team in set(d.standings["team"]) and team not in order:
-        order[-1] = team                                        # always show the focus team
+        order[-1] = team                                       # always show the focus team
+    md = min(matchday, d.LATEST_MD)
     cum = tbl.pivot_table(index="team", columns="matchday", values="points").loc[order]
     pos = tbl.pivot_table(index="team", columns="matchday", values="position").loc[order]
-    md = min(matchday, d.LATEST_MD)
-
-    blocks = []                                                  # (x, y, z, kind)
-    for xi, t in enumerate(order):
-        focus = 2 if t == team else 0
-        for m in range(1, md + 1):
-            before = 0 if m == 1 else int(cum.loc[t, m - 1])
-            top = int(cum.loc[t, m])
-            if m == md:
-                top = min(top, before + layer)
-            blocks += [(xi, m, z, focus + (z >= before)) for z in range(top)]
-    b = np.array(blocks, dtype=float).reshape(-1, 4)
-
-    size = np.array([BLOCK_W, BLOCK_D, BLOCK_H])
-    corner = b[:, :3] - [BLOCK_W / 2, BLOCK_D / 2, 0]            # front-left-bottom corner
-    verts = (corner[:, None, :] + _CUBE_V[None, :, :] * size).reshape(-1, 3)
-    tris = (_CUBE_T[None, :, :] + 8 * np.arange(len(b))[:, None, None]).reshape(-1, 3)
-    kind = np.repeat(b[:, 3], 12)                                # one value per triangle
-    n_k = len(_SKY_COLOURS) - 1
-    scale = [(k / n_k, c_) for k, c_ in enumerate(_SKY_COLOURS)]
-
-    tops = [(xi, m, float(cum.loc[t, m]), t, int(pos.loc[t, m]),
-             int(cum.loc[t, m] - (cum.loc[t, m - 1] if m > 1 else 0)))
-            for xi, t in enumerate(order) for m in range(1, md + 1)]
     result = {3: "win", 1: "draw", 0: "loss"}
-    # A plain dict instead of go.Figure: skips Plotly's validation (~100 ms), which matters
-    # because the animation rebuilds this figure every frame. 32-bit arrays halve the payload.
-    verts, tris = verts.astype(np.float32), tris.astype(np.int32)
-    data = [
-        dict(type="mesh3d", x=verts[:, 0], y=verts[:, 1], z=verts[:, 2],
-             i=tris[:, 0], j=tris[:, 1], k=tris[:, 2],
-             intensity=kind.astype(np.uint8), intensitymode="cell", colorscale=scale, cmin=0,
-             cmax=n_k, showscale=False, flatshading=True, hoverinfo="skip",
-             lighting=dict(ambient=0.7, diffuse=0.55, specular=0.05)),
-        # Small dots on each tower top carry the hover text (Mesh3d hover is per vertex).
-        dict(type="scatter3d", x=[p[0] for p in tops], y=[p[1] for p in tops],
-             z=[p[2] + 0.5 for p in tops], customdata=[p[3] for p in tops], mode="markers",
-             marker=dict(size=4, color=[ACCENT if p[3] == team else MUTED for p in tops],
-                         opacity=0.9),
-             text=[f"<b>{p[3]}</b><br>Matchday {p[1]}: {result.get(p[5], '')} (+{p[5]})"
-                   f"<br>{int(p[2])} pts · {p[4]}. in the table" for p in tops],
-             hovertemplate="%{text}<extra></extra>"),
-    ]
-    axis = PLOTLY_AXIS
-    layout = dict(
-        showlegend=False, paper_bgcolor=CARD_BG_HEX, height=600, autosize=True,
-        margin=dict(l=0, r=0, t=10, b=0), uirevision="keep",   # keep the user's rotation
-        font=PLOTLY_FONT,
-        scene=dict(
-            xaxis=dict(title="", tickvals=list(range(len(order))), ticktext=order,
-                       range=[-0.7, len(order) - 0.3], **axis),
-            yaxis=dict(title="", tickvals=list(range(1, d.LATEST_MD + 1)),
-                       ticktext=[f"MD {m}" for m in range(1, d.LATEST_MD + 1)],
-                       range=[0.4, d.LATEST_MD + 0.6], **axis),
-            zaxis=dict(title="Points", range=[0, float(cum.max().max()) + 1.5], **axis),
-            aspectmode="manual", aspectratio=dict(x=2.4, y=1.0, z=0.75),
-            camera=dict(eye=dict(x=0.9, y=-1.9, z=0.95), center=dict(x=0, y=0, z=-0.15))),
-    )
-    return dict(data=data, layout=layout)
+
+    segs = []
+    for row, t in enumerate(order, start=1):
+        for m in range(1, md + 1):
+            before = 0 if m == 1 else cum.loc[t, m - 1]
+            won = int(cum.loc[t, m] - before)
+            if won == 0:
+                continue                                       # a loss adds no segment
+            new = m == md
+            colour = (ACCENT if new else ACCENT_DIM) if t == team else (LIGHT_GREY if new else GREY)
+            # 0.15 gap at the end of each segment, so the separate matchdays stay visible
+            segs.append(dict(team=t, md=f"MD {m}", result=result[won], x0=before, x1=before + won - 0.15,
+                             row=row, colour=colour, total=int(cum.loc[t, m])))
+    segs = pd.DataFrame(segs, columns=["team", "md", "result", "x0", "x1", "row", "colour", "total"])
+
+    ends = pd.DataFrame({"row": range(1, len(order) + 1), "team": order,
+                         "x": [cum.loc[t, md] + 0.3 for t in order],
+                         "text": [f"{int(cum.loc[t, md])} pts · {int(pos.loc[t, md])}." for t in order]})
+    ends["colour"] = np.where(ends["team"].eq(team), ACCENT, MUTED)
+
+    # Unique dimension names (sb_*): see elo_lines.
+    bars = hv.Segments(segs.rename(columns={"x0": "sb_x0", "x1": "sb_x1", "row": "sb_row"}).assign(
+        sb_row1=lambda x: x["sb_row"]), ["sb_x0", "sb_row", "sb_x1", "sb_row1"],
+        [hv.Dimension("team", label="Team"), hv.Dimension("md", label="Matchday"),
+         hv.Dimension("result", label="Result"), hv.Dimension("total", label="Points after"),
+         "colour"]).opts(color="colour", line_width=20, tools=["hover"],
+                         hover_tooltips=[("Team", "@team"), ("Matchday", "@md"),
+                                         ("Result", "@result"), ("Points after", "@total")])
+    labels = hv.Labels(ends.rename(columns={"x": "sb_x0", "row": "sb_row"}), ["sb_x0", "sb_row"],
+                       ["text", "colour"]).opts(text_color="colour", text_font_size="10pt",
+                                                text_align="left")
+    stamp = hv.Text(3 * d.LATEST_MD + 4.5, len(order) + 0.4, f"After matchday {md}",
+                    halign="right", valign="bottom", kdims=["sb_x0", "sb_row"]).opts(
+        color=REF, text_font_size="16pt", text_alpha=0.6)
+    no_zoom = dict(default_tools=[], active_tools=[])      # see the comment below
+    return (bars.opts(**no_zoom) * labels.opts(**no_zoom) * stamp.opts(**no_zoom)).opts(
+        title=f"Who's on top? Points of today's top {len(order)}, built up matchday by matchday",
+        xlabel="Points (each segment = one matchday: 3 = win, 1 = draw)", ylabel="",
+        invert_yaxis=True, yticks=list(enumerate(order, start=1)),
+        xlim=(0, 3 * d.LATEST_MD + 4.6), ylim=(0.4, len(order) + 0.6),
+        # No zoom/pan: a fixed 12-row table gains nothing from it, and scrolling the page over
+        # the chart would otherwise zoom it by accident. Hover still works.
+        default_tools=[], active_tools=[], height=470, show_legend=False, **CHART_OPTS)
 
 
 # --- Head-to-head ------------------------------------------------------------------------

@@ -25,7 +25,7 @@ TEXT = "#e7eaf6"
 MUTED = "#8a93b8"
 GRIDLINE = "#19213f"
 ACCENT = "#22d3ee"      # focus team
-ACCENT_DIM = "#0e7490"  # focus team, older/background marks (3D skyline)
+ACCENT_DIM = "#0e7490"  # focus team, older matchdays (season build-up)
 GOLD = "#fbbf24"        # second team (head-to-head) / favourite
 GREY = "#3f4878"        # other teams
 LIGHT_GREY = "#9aa6d1"  # other teams, highlighted group (e.g. over-performers)
@@ -78,11 +78,6 @@ def dark_style(plot, element) -> None:
 
 
 CHART_OPTS = dict(hooks=[dark_style], toolbar="above", responsive=True)
-
-# Shared settings for the Plotly (3D) charts, so they match the Bokeh ones.
-PLOTLY_AXIS = dict(backgroundcolor=CARD_BG, gridcolor=GRIDLINE, zerolinecolor=GRIDLINE,
-                   color=MUTED, showspikes=False)
-PLOTLY_FONT = dict(family=FONT, color=MUTED)
 
 # --- CSS -------------------------------------------------------------------------------
 # Page-level CSS (template, fonts). Component internals use the stylesheets below,
