@@ -714,8 +714,11 @@ NAV_PAGES = [
     "05 · Why it warms",
     "06 · Data & sources",
 ]
+_PAGE_KEYS = {"q1": 0, "q2": 1, "q3": 2, "q4": 3, "q5": 4, "sources": 5}
+_arg_page = (pn.state.session_args.get("page", [b""])[0].decode("utf-8", "ignore").lower()
+             if pn.state.session_args else "")
 w_page = pn.widgets.RadioButtonGroup(
-    label="Navigation", options=NAV_PAGES, value=NAV_PAGES[0],
+    label="Navigation", options=NAV_PAGES, value=NAV_PAGES[_PAGE_KEYS.get(_arg_page, 0)],
     orientation="vertical", button_type="light",
     stylesheets=[theme.NAV_CSS], sizing_mode="stretch_width",
 )
