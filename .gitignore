@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.pytest_cache/
+*.pyc
+.DS_Store
+data/raw/**
+!data/raw/.gitkeep
+data/processed/**
+!data/processed/.gitkeep
+data/sample_raw/
+.vscode/
+# Third-party UI kit (large); only the icons the app uses are committed
+design/
+ui-design-kit/
