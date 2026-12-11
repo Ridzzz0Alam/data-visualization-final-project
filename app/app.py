@@ -278,16 +278,16 @@ def tiles(country, start, season):
     if len(row) and len(m) == 12:
         headline = (
             f"<strong>{country}</strong> is warming at <strong>{rate}/decade</strong> since {start} "
-            f"({season_txt}) — EU-27 average is {eu_rate}/decade"
+            f"({season_txt}), while the EU-27 average is {eu_rate}/decade"
             + (f" ({ratio})" if ratio else "")
             + f", with the last 12 months at <strong>{last12}</strong> vs 1991–2020."
         )
     else:
-        headline = f"EU-27 average warming rate since {start} ({season_txt}): <strong>{eu_rate}/decade</strong>."
+        headline = f"EU-27 average warming rate since {start} ({season_txt}) is <strong>{eu_rate}/decade</strong>."
     return pn.pane.HTML(
         theme.kpi_ledger([
             ("01", f"{country} · warming rate", rate, rate_note),
-            ("02", "EU-27 average rate", eu_rate, f"same window and season; {ratio}"),
+            ("02", "EU-27 average rate", eu_rate, f"same window and season, {ratio}" if ratio else "same window and season"),
             ("03", f"{country} · last 12 months", last12, last12_note),
             ("04", co2_label, co2, enso_note),
         ], headline=headline),
@@ -533,7 +533,7 @@ def q4(start, season, metric, regions, country):
                                               **theme.TABLE_KW))
     note_html = (
         "<strong>Why Spearman rank correlation?</strong> With 27 countries and heavily skewed losses, rank correlation is robust to outliers. "
-        "Losses also depend heavily on exposure, wealth, river floods, and storms — so a weak correlation with warming rate is itself an insight."
+        "Losses also depend heavily on exposure, wealth, river floods, and storms, so a weak correlation with warming rate is itself an insight."
     )
     return pn.Column(
         chart_card(pn.pane.HoloViews(plot), callout_box(note_html, accent="#2563eb")),
@@ -572,7 +572,7 @@ def q5(series, years):
                 * hv.Labels(last, ["co2_ppm", col], "label").opts(text_align="right", xoffset=-1.5, text_font_size="9pt",
                                                                     text_color=INK))
     scatter = (fit * pts * star).opts(
-        **PLOT, padding=0.08, title=f"Q5 · {series} temperature rises with CO₂; El Niño years sit above the line",
+        **PLOT, padding=0.08, title=f"Q5 · {series} temperature rises with CO₂ while El Niño years sit above the line",
         xlabel="Atmospheric CO₂ (ppm, annual mean, Mauna Loa)", ylabel="°C vs 1991–2020")
 
     lags = D["lag_correlation"]
