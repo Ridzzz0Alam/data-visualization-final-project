@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 import panel as pn
 from holoviews import dim
+from panel.custom import JSComponent
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -139,9 +140,63 @@ w_reset.on_click(_reset)
 
 
 def set_focus(country):
+    """Map click -> focus country (the watcher below shows the notification)."""
     if country in COUNTRIES and country != w_country.value:
         w_country.value = country
-        pn.state.notifications.info(f"Focus: {country}", duration=1800)
+
+
+def _announce_focus(event):
+    # Watching the widget (not only map clicks) so the dropdown also confirms the new focus country
+    if pn.state.notifications is not None:
+        pn.state.notifications.info(f"Focus: {event.new}", duration=3000)
+
+
+w_country.param.watch(_announce_focus, "value")
+
+
+class KeepScroll(JSComponent):
+    """Invisible helper: keeps the page's scroll position when a filter change rebuilds the views,
+    but sends the page back to the top when a new chapter is opened from the sidebar.
+
+    Why: each filter change replaces the charts, the page is briefly shorter, and the browser
+    jumps back to the top - which defeats the sticky filter bar. This remembers where the *user*
+    scrolled to and restores it once the new charts have their height again.
+    """
+    _esm = """
+    export function render() {
+      const main = document.getElementById('main');
+      if (!main || main.dataset.keepScroll) return document.createElement('span');
+      main.dataset.keepScroll = '1';
+      let saved = main.scrollTop, userAt = 0;
+      const mark = () => { userAt = Date.now(); };
+      main.addEventListener('wheel', mark, {passive: true});
+      main.addEventListener('touchmove', mark, {passive: true});
+      // dragging the scrollbar (the click lands on #main itself) or scroll keys outside form fields
+      main.addEventListener('mousedown', (e) => { if (e.target === main) mark(); });
+      document.addEventListener('keydown', (e) => {
+        const k = ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '];
+        // composedPath()[0] is the real target, even inside a widget's shadow DOM
+        const t = e.composedPath()[0];
+        if (k.includes(e.key) && !/INPUT|SELECT|TEXTAREA/.test(t?.tagName || '')) mark();
+      });
+      // a chapter link in the sidebar: the new chapter should start at the top, not keep the old position
+      document.addEventListener('click', (e) => {
+        if (e.composedPath().some((n) => n.classList && n.classList.contains('atlas-nav'))) {
+          saved = 0;
+          main.scrollTop = 0;
+        }
+      }, true);
+      const userScrolling = () => Date.now() - userAt < 800;
+      const restore = () => {
+        if (!userScrolling() && Math.abs(main.scrollTop - saved) > 2) main.scrollTop = saved;
+      };
+      main.addEventListener('scroll', () => { if (userScrolling()) saved = main.scrollTop; else restore(); });
+      // when rebuilt charts grow the page back, put the user where they were
+      const ro = new ResizeObserver(restore);
+      main.querySelectorAll('.card-margin').forEach((el) => ro.observe(el));
+      return document.createElement('span');
+    }
+    """
 
 
 # ================================================================== helpers
@@ -703,6 +758,9 @@ filter_bar = pn.Column(
     ),
     styles=theme.FILTER_BAR_STYLES,
     sizing_mode="stretch_width",
+    # class is the hook for the sticky rule in theme.RAW_CSS: the bar stays visible while scrolling,
+    # so filters can be changed without scrolling back to the top
+    css_classes=["atlas-filter-bar"],
 )
 
 # Left-sidebar editorial chapter navigation (replaces the old horizontal tabs)
@@ -721,6 +779,7 @@ w_page = pn.widgets.RadioButtonGroup(
     label="Navigation", options=NAV_PAGES, value=NAV_PAGES[_PAGE_KEYS.get(_arg_page, 0)],
     orientation="vertical", button_type="light",
     stylesheets=[theme.NAV_CSS], sizing_mode="stretch_width",
+    css_classes=["atlas-nav"],   # KeepScroll uses this: a new chapter starts at the top of the page
 )
 PAGES = {
     "01 · Where it warms": pn.bind(q1, w_start, w_season, w_region, w_baseline, w_country, w_years, w_map_mode),
@@ -751,7 +810,7 @@ header_right = pn.pane.HTML(theme.header_dateline(META["temperature_last_month"]
 
 template = pn.template.FastListTemplate(
     title="Europe's Climate Atlas",
-    header=[header_right],
+    header=[header_right, KeepScroll(width=0, height=0, margin=0, sizing_mode="fixed")],
     sidebar=[
         pn.pane.HTML(theme.rail_brand("Europe's Climate", "Warming, seasons & costs across the EU-27"), margin=(0, 2, 4, 2)),
         pn.pane.HTML(theme.rail_group("Index · Chapters"), margin=(4, 2, 2, 2)),

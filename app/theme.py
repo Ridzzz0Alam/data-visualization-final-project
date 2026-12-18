@@ -342,6 +342,12 @@ body, .bk-root {{ font-family: {FONT}; background: {PAGE}; color: {TEXT}; }}
 #main {{ padding: 18px 24px 32px 24px !important; background: {PAGE}; }}
 #main fast-card.pn-wrapper {{ background: transparent !important; box-shadow: none !important;
     border: none !important; padding: 0 !important; margin-bottom: 16px !important; }}
+/* Sticky filter bar: #main is the scrolling box, and the template wraps each main item in its own
+   .card-margin, so the wrapper (not the bar itself) must be sticky. Page-coloured background hides
+   charts scrolling underneath; z-index keeps it above Bokeh canvases. */
+#main .card-margin:has(.atlas-filter-bar) {{ position: sticky; top: -18px; z-index: 100;
+    background: {PAGE}; padding-top: 18px; margin-top: -18px; }}
+#main .card-margin:has(.atlas-filter-bar) .fullscreen-button {{ display: none; }}
 #main .fullscreen-button {{ opacity: 0; transition: opacity .2s; }}
 #main fast-card.pn-wrapper:hover .fullscreen-button {{ opacity: .5; }}
 .atlas-kpi-cell + .atlas-kpi-cell {{ border-left: 1px solid {BORDER_SOFT}; }}
