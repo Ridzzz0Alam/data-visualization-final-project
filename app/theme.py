@@ -119,7 +119,7 @@ FILTER_BAR_STYLES = {
     "background": CARD,
     "border": f"1px solid {BORDER}",
     "border-radius": "10px",
-    "padding": "12px 18px 14px 18px",
+    "padding": "8px 16px 8px 16px",   # kept tight: the bar is sticky and should not hide the charts
     "box-shadow": "0 1px 2px var(--shadow)",
 }
 
@@ -190,7 +190,7 @@ def filter_label(text: str, icon_name: str = "") -> str:
 def stripe_bar() -> str:
     """Thin 3px climate-spectrum accent rule (ice blue -> ocean teal -> warm coral)."""
     grad = ("linear-gradient(90deg,#257de0 0%,#0d9488 38%,#e5c158 68%,#ec4647 100%)")
-    return f'<div style="height:3px;border-radius:999px;background:{grad};margin-bottom:10px"></div>'
+    return f'<div style="height:3px;border-radius:999px;background:{grad};margin-bottom:6px"></div>'
 
 
 def rail_brand(title: str, subtitle: str) -> str:

@@ -125,7 +125,9 @@ w_years = pn.widgets.RadioButtonGroup(label="Years shown", options=list(YEARS_SH
                                       button_type="light")
 w_map_mode = pn.widgets.RadioButtonGroup(label="Map style", options=["Geographic", "Tile grid"],
                                          value="Geographic" if EU_GEO else "Tile grid", button_type="light")
-w_reset = pn.widgets.Button(label="Reset filters", stylesheets=[theme.BUTTON_CSS])
+# fixed width: with the app-wide stretch_width the button took a whole line of the sticky bar
+w_reset = pn.widgets.Button(label="Reset filters", stylesheets=[theme.BUTTON_CSS],
+                            sizing_mode="fixed", width=130)
 for _w in (w_country, w_start, w_season, w_region, w_baseline, w_metric, w_years, w_map_mode):
     _w.stylesheets = [theme.WIDGET_CSS]
 
@@ -736,9 +738,9 @@ filter_bar = pn.Column(
         _fctrl("Regions", "globehemisphereeast", w_region, min_width=220),
         _fctrl("Trend window", "calendar", w_start, min_width=210),
         pn.Column(
-            pn.Spacer(height=16),
+            pn.Spacer(height=12),
             w_reset,
-            margin=(0, 0, 0, 0),
+            margin=(0, 0, 0, 0), sizing_mode="fixed", width=130,
             styles={"flex": "0 0 auto"},
         ),
         flex_wrap="wrap",
@@ -753,8 +755,8 @@ filter_bar = pn.Column(
         _fctrl("Loss measure (Q3, Q4)", "coins", w_metric, min_width=215),
         flex_wrap="wrap",
         align_items="flex-start",
-        styles={"gap": "12px 16px", "width": "100%", "margin-top": "10px",
-                "padding-top": "10px", "border-top": f"1px solid {theme.BORDER_SOFT}"},
+        styles={"gap": "8px 16px", "width": "100%", "margin-top": "6px",
+                "padding-top": "6px", "border-top": f"1px solid {theme.BORDER_SOFT}"},
     ),
     styles=theme.FILTER_BAR_STYLES,
     sizing_mode="stretch_width",
